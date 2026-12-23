@@ -34,6 +34,11 @@
 //
 // The family is decided by the first link: one that names an `issuerKeyid`
 // or a `subjectKeyid` and no `rootKeyid` starts an `ApsDelegationLink` chain.
+//
+// A chain says who may act, not who is acting. An `ApsDelegationLink` chain
+// verifies only against `expectedSubjectKeyid`, the keyid that signed the
+// request it is presented with; without that option it fails with
+// `subject-unbound`.
 
 import * as ed25519 from "@noble/ed25519";
 import { canonicalize, hasLoneSurrogate } from "./canonical-json.js";
@@ -104,6 +109,15 @@ export interface VerifyDelegationOptions {
   nowSeconds?: number;
   /** Max chain length permitted. Defaults to 4. */
   maxDepth?: number;
+  /**
+   * The keyid the chain must end at: the one that signed the request the
+   * chain is presented with. Required for an `ApsDelegationLink` chain: none
+   * verifies without it (`subject-unbound`), and one whose last link has
+   * another `subjectKeyid` fails with `subject-mismatch`. When set, a
+   * `DelegationLink` chain is held to it as well, by the `delegateKeyid` of
+   * its last link.
+   */
+  expectedSubjectKeyid?: string;
 }
 
 export type DelegationVerifyResult =
@@ -125,6 +139,8 @@ export type DelegationFailureReason =
   | "expiry-widened"
   | "expired"
   | "issued-after-expiry"
+  | "subject-mismatch"
+  | "subject-unbound"
   | "key-unresolvable"
   | "signature-invalid"
   | "malformed";
@@ -213,6 +229,14 @@ export async function verifyDelegationChain(
     prevExpiresAt = link.expiresAt;
   }
 
+  const expected: unknown = opts.expectedSubjectKeyid;
+  if (
+    expected !== undefined &&
+    (!isNonEmptyString(expected) || prevDelegateKeyid !== expected)
+  ) {
+    return { ok: false, reason: "subject-mismatch", failedAt: chain.length - 1 };
+  }
+
   return {
     ok: true,
     chain,
@@ -276,6 +300,17 @@ async function verifyApsChain(
     }
     if (link.expiresAt <= link.issuedAt) return fail("issued-after-expiry");
     if (link.expiresAt <= now) return fail("expired");
+  }
+
+  // The suite also requires the chain to end at the key that signed the
+  // request. Not optional: the caller names that key, or no chain verifies.
+  const last = chain.length - 1;
+  const expected: unknown = opts.expectedSubjectKeyid;
+  if (!isNonEmptyString(expected)) {
+    return { ok: false, reason: "subject-unbound", failedAt: last };
+  }
+  if (chain[last]!.subjectKeyid !== expected) {
+    return { ok: false, reason: "subject-mismatch", failedAt: last };
   }
 
   return {

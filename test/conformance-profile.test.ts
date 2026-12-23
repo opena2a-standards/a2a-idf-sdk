@@ -13,7 +13,9 @@ import { dirname, resolve } from "node:path";
 
 import {
   verifyAttestation,
+  verifyAttestations,
   type AttestationFailureReason,
+  type VerifyAttestationOptions,
 } from "../src/attestations.js";
 import {
   canonicalizeApsLink,
@@ -85,6 +87,8 @@ const REASON: Record<string, AttestationFailureReason> = {
   EXPIRED: "expired",
 };
 
+const positive = cases[0]!;
+
 describe("conformance profile — Level 2 organization attestations", () => {
   it("vendors the three positive samples", () => {
     expect(cases.filter((c) => c.expected === "ACCEPT")).toHaveLength(3);
@@ -110,12 +114,16 @@ describe("conformance profile — Level 2 organization attestations", () => {
     });
   }
 
-  const positive = cases[0]!;
+  const expectedSubject = { agentId: positive.agentId, kid: positive.agentKid };
 
   it("holds an attestation valid through its expiresAt second, not after", async () => {
     const expiresAt = seconds(positive.attestation["expiresAt"] as string);
     const at = (nowSeconds: number) =>
-      verifyAttestation(positive.attestation, { resolveIssuerKey, nowSeconds });
+      verifyAttestation(positive.attestation, {
+        resolveIssuerKey,
+        nowSeconds,
+        expectedSubject,
+      });
     expect(await at(expiresAt)).toMatchObject({ ok: true });
     expect(await at(expiresAt + 1)).toMatchObject({ ok: false, reason: "expired" });
   });
@@ -123,7 +131,11 @@ describe("conformance profile — Level 2 organization attestations", () => {
   it("rejects a signature that is not 64 bytes without throwing", async () => {
     const r = await verifyAttestation(
       { ...positive.attestation, signature: "AAAA" },
-      { resolveIssuerKey, nowSeconds: seconds(positive.validationTime) },
+      {
+        resolveIssuerKey,
+        nowSeconds: seconds(positive.validationTime),
+        expectedSubject,
+      },
     );
     expect(r).toMatchObject({ ok: false, reason: "signature-invalid" });
   });
@@ -161,6 +173,131 @@ describe("conformance profile — Level 2 organization attestations", () => {
 });
 
 // -----------------------------------------------------------------------------
+// Subject binding of an organization attestation.
+//
+// A registry's attestations are published, so anyone can copy one. It counts
+// only for the agent it names, and only when the caller says which agent that
+// has to be.
+// -----------------------------------------------------------------------------
+
+describe("conformance profile — an organization attestation is bound to its subject", () => {
+  const positives = cases.filter((c) => c.expected === "ACCEPT");
+  const mismatch = cases.find((c) => c.name === "levels/level-2-subject-mismatch")!;
+
+  // The attestation options of the README's Level 2 example: no subject named.
+  const unbound = (c: AttestationCase) => ({
+    resolveIssuerKey,
+    nowSeconds: seconds(c.validationTime),
+  });
+
+  for (const c of positives) {
+    it(`does not verify ${c.name} when no expected subject is given`, async () => {
+      const r = await verifyAttestation(c.attestation, unbound(c));
+      expect(r).toMatchObject({ ok: false, reason: "subject-unbound" });
+    });
+  }
+
+  it("rejects the suite's subject-mismatch sample when no expected subject is given", async () => {
+    const r = await verifyAttestation(mismatch.attestation, unbound(mismatch));
+    expect(r.ok).toBe(false);
+  });
+
+  it("keeps an unbound attestation out of verifyAttestations' passing subset", async () => {
+    const { passing, results } = await verifyAttestations(
+      positives.map((c) => c.attestation),
+      unbound(positive),
+    );
+    expect(passing).toEqual([]);
+    expect(results.map((r) => r.ok)).toEqual([false, false, false]);
+  });
+
+  it("does not take an expected subject with a member missing as a match", async () => {
+    for (const expectedSubject of [
+      {},
+      { agentId: positive.agentId },
+      { kid: positive.agentKid },
+      { agentId: "", kid: "" },
+      null,
+    ]) {
+      const r = await verifyAttestation(positive.attestation, {
+        ...unbound(positive),
+        expectedSubject,
+      } as unknown as VerifyAttestationOptions);
+      expect(r.ok).toBe(false);
+    }
+  });
+
+  it("rejects an attestation issued to another agent or to another key", async () => {
+    const other = [
+      { agentId: "urn:a2a:agent:example.org:copycat:v1", kid: positive.agentKid },
+      { agentId: positive.agentId, kid: "agent-ffffffff" },
+    ];
+    for (const expectedSubject of other) {
+      const r = await verifyAttestation(positive.attestation, {
+        ...unbound(positive),
+        expectedSubject,
+      });
+      expect(r).toMatchObject({ ok: false, reason: "subject-mismatch" });
+    }
+  });
+
+  // Another agent, Level 1 on a domain of its own, presents the attestation
+  // the trusted registry published for the suite's agent.
+  const copycat = {
+    signatureVerified: true,
+    domain: "copycat.example",
+    expectedToken: "agent-ffffffff",
+    dns: {
+      async resolveTxt() {
+        return { records: ["kid=agent-ffffffff"], ttlSeconds: 60 };
+      },
+    },
+    attestationArray: [positive.attestation],
+    trustedIssuers: new Set([issuerKid]),
+  };
+
+  it("leaves an agent that copies another agent's attestation at Level 1", async () => {
+    const r = await level2({
+      ...copycat,
+      attestationOpts: {
+        ...unbound(positive),
+        expectedSubject: {
+          agentId: "urn:a2a:agent:copycat.example:copycat:v1",
+          kid: "agent-ffffffff",
+        },
+      },
+    });
+    expect(r.level).toBe(1);
+    expect(r.provenance.attestations).toEqual([]);
+    expect(r.warnings).toContain("no-trusted-attestations");
+  });
+
+  it("leaves it at Level 1 when level2() is given no expected subject", async () => {
+    const r = await level2({ ...copycat, attestationOpts: unbound(positive) });
+    expect(r.level).toBe(1);
+    expect(r.provenance.attestations).toEqual([]);
+    expect(r.warnings).toContain("no-trusted-attestations");
+  });
+
+  it("does not count the subject-mismatch sample toward Level 2 either way", async () => {
+    for (const attestationOpts of [
+      unbound(mismatch),
+      {
+        ...unbound(mismatch),
+        expectedSubject: { agentId: mismatch.agentId, kid: mismatch.agentKid },
+      },
+    ]) {
+      const r = await level2({
+        ...copycat,
+        attestationArray: [mismatch.attestation],
+        attestationOpts,
+      });
+      expect(r.level).toBe(1);
+    }
+  });
+});
+
+// -----------------------------------------------------------------------------
 // Delegation chain.
 // -----------------------------------------------------------------------------
 
@@ -174,7 +311,14 @@ const resolveKey = async (keyid: string): Promise<Uint8Array> => {
 
 // Inside every link's validity window.
 const chainNow = seconds("2026-05-15T00:00:00Z");
-const chainOpts = { resolveKey, nowSeconds: chainNow, maxDepth: chain.maxDepth };
+const chainOpts = {
+  resolveKey,
+  nowSeconds: chainNow,
+  maxDepth: chain.maxDepth,
+  expectedSubjectKeyid: chain.requestKeyid,
+};
+// The options of the README's delegation example: no request keyid named.
+const unboundChainOpts = { resolveKey, nowSeconds: chainNow, maxDepth: chain.maxDepth };
 
 const clone = (): ApsDelegationLink[] =>
   JSON.parse(JSON.stringify(chain.links)) as ApsDelegationLink[];
@@ -202,6 +346,30 @@ describe("conformance profile — delegation chain", () => {
       expect(r.effectiveScope).toEqual(["POST /api/echo"]);
       expect(r.chain[2]).toMatchObject({ subjectKeyid: chain.requestKeyid });
     }
+  });
+
+  it("does not verify the chain when the request's keyid is not given", async () => {
+    const r = await verifyDelegationChain(chain.links, unboundChainOpts);
+    expect(r).toMatchObject({ ok: false, reason: "subject-unbound", failedAt: 2 });
+    const empty = await verifyDelegationChain(chain.links, {
+      ...unboundChainOpts,
+      expectedSubjectKeyid: "",
+    });
+    expect(empty.ok).toBe(false);
+  });
+
+  it("rejects the chain for a request signed by a key it does not delegate to", async () => {
+    const r = await verifyDelegationChain(chain.links, {
+      ...chainOpts,
+      expectedSubjectKeyid: "did:web:counterparty.example:agents:someone-else",
+    });
+    expect(r).toMatchObject({ ok: false, reason: "subject-mismatch", failedAt: 2 });
+  });
+
+  it("rejects a shorter cut of the chain that ends at another delegate", async () => {
+    // Links 0 and 1 are validly signed, but they delegate to delegate-level-2.
+    const r = await verifyDelegationChain(chain.links.slice(0, 2), chainOpts);
+    expect(r).toMatchObject({ ok: false, reason: "subject-mismatch", failedAt: 1 });
   });
 
   it("rejects a link whose signed scope was altered", async () => {

@@ -21,6 +21,10 @@
 //
 // An entry is read as the first form when its `issuer` is a string and as
 // the second otherwise, so neither form can be taken for the other.
+//
+// A `RegistryAttestation` is published by its registry, so anyone can copy
+// one. It verifies only against `expectedSubject`, the agent the caller says
+// it has to be about; without that option it fails with `subject-unbound`.
 
 import * as ed25519 from "@noble/ed25519";
 import { canonicalize, hasLoneSurrogate } from "./canonical-json.js";
@@ -76,9 +80,10 @@ export interface VerifyAttestationOptions {
   nowSeconds?: number;
   /**
    * The agent a `RegistryAttestation` must be about: the `agentId` and the
-   * public-key `kid` its AgentCard declares. When set, an attestation issued
-   * to another agent or key fails with `subject-mismatch`. An `Attestation`
-   * is not checked against it.
+   * public-key `kid` its AgentCard declares. Required for that structure: no
+   * `RegistryAttestation` verifies without it (`subject-unbound`), and one
+   * issued to another agent or key fails with `subject-mismatch`. An
+   * `Attestation` is not checked against it.
    */
   expectedSubject?: { agentId: string; kid: string };
 }
@@ -93,6 +98,7 @@ export type AttestationFailureReason =
   | "issuer-key-unresolvable"
   | "signature-invalid"
   | "subject-mismatch"
+  | "subject-unbound"
   | "malformed";
 
 const SKEW_SECONDS = 60;
@@ -138,6 +144,8 @@ export async function verifyAttestation(
 // The checks and their order are those of the conformance suite's Level 2
 // list (fixtures/levels/README.md, steps 7 to 12), so an attestation with
 // more than one defect fails for the same reason here as it does there.
+// The subject check is not optional: the caller names the agent, or nothing
+// verifies.
 async function verifyRegistryAttestation(
   raw: unknown,
   opts: VerifyAttestationOptions,
@@ -156,10 +164,17 @@ async function verifyRegistryAttestation(
     attestation: att,
   });
 
-  const expected = opts.expectedSubject;
+  const expected: unknown = opts.expectedSubject;
   if (
-    expected !== undefined &&
-    (att.subject.agentId !== expected.agentId || att.subject.kid !== expected.kid)
+    !isRecord(expected) ||
+    !isNonEmptyString(expected["agentId"]) ||
+    !isNonEmptyString(expected["kid"])
+  ) {
+    return fail("subject-unbound");
+  }
+  if (
+    att.subject.agentId !== expected["agentId"] ||
+    att.subject.kid !== expected["kid"]
   ) {
     return fail("subject-mismatch");
   }

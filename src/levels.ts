@@ -140,6 +140,11 @@ export async function level1(inputs: Level1Inputs): Promise<LevelResult> {
 
 export interface Level2Inputs extends Level1Inputs {
   attestationArray: unknown;
+  /**
+   * `expectedSubject` names the agent being levelled. A `RegistryAttestation`
+   * counts toward Level 2 only when it is about that agent; without
+   * `expectedSubject` none does.
+   */
   attestationOpts: VerifyAttestationOptions;
   /**
    * Issuers the verifier trusts to bind agent→organization: the `issuer`
