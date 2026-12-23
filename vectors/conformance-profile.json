@@ -1,0 +1,327 @@
+{
+  "source": {
+    "repository": "https://github.com/opena2a-org/a2a-idf-conformance",
+    "commit": "ba188d0c126348d17aff69a6fe5182288543f743",
+    "license": "Apache-2.0",
+    "fetchedAt": "2026-12-23",
+    "note": "Attestations and delegation links are copied unchanged from the fixtures named below. Keys are the RFC 8032 section 7.1 Test 1 and Test 2 public keys."
+  },
+  "attestations": {
+    "issuerKid": "registry-x1y2z3",
+    "issuerPublicKeyRawHex": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+    "cases": [
+      {
+        "name": "levels/level-2-organization-verified",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "signature": "dAmF_ksAgJG3CYFkqiCMzgmKEfGMMjbzQ8MG8XPqGzE1H4vLJx8P_jyrMRPg-JhVbYxlr-xu253VA3_daPCDDQ"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "ACCEPT"
+      },
+      {
+        "name": "levels/level-2-jcs-utf16-key-order",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "annotations": {
+            "9": "Digit Nine",
+            "10": "Digits One Zero",
+            "a": "Latin Small Letter A",
+            "B": "Latin Capital Letter B",
+            "aa": "Latin Small Letter A, twice",
+            "_": "Low Line",
+            "Z": "Latin Capital Letter Z"
+          },
+          "signature": "uIVii89GZDIiEe7dXQeF5br8vW6DB4sh-kRkkbxto-uJLI7RJjf9w91b1S0eFNb8vOmqQh0bJNn62-JnzRgGBg"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "ACCEPT"
+      },
+      {
+        "name": "levels/level-2-attestation-non-bmp-keys",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "rfc8785SortingExample": {
+            "1": "One",
+            "€": "Euro Sign",
+            "\r": "Carriage Return",
+            "דּ": "Hebrew Letter Dalet With Dagesh",
+            "😀": "Emoji: Grinning Face",
+            "": "Control",
+            "ö": "Latin Small Letter O With Diaeresis"
+          },
+          "signature": "kRkSVnuposGLoK4SOh9K5fPywOY_24gMGPetE0jLkAjEsxuwPoYHaiDuMrDsFn5UoSQBUuIUAB3VOveUW1UjDw"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "ACCEPT"
+      },
+      {
+        "name": "levels/level-2-attestation-tampered",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Wrong Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "signature": "dAmF_ksAgJG3CYFkqiCMzgmKEfGMMjbzQ8MG8XPqGzE1H4vLJx8P_jyrMRPg-JhVbYxlr-xu253VA3_daPCDDQ"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "SIGNATURE_INVALID"
+      },
+      {
+        "name": "levels/level-2-attestation-expired",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2024-02-17T00:00:00Z",
+          "expiresAt": "2025-02-17T00:00:00Z",
+          "signature": "EsoFAXKwgcIOxgxjl59QgGTfcH1TUf60mi-6gtAq10wsuGMGr2niiE94eiJRiq3aB9k5xZRNRU3Rs9m44ethDA"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "EXPIRED"
+      },
+      {
+        "name": "levels/level-2-attestation-not-yet-valid",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-09-01T00:00:00Z",
+          "expiresAt": "2027-09-01T00:00:00Z",
+          "signature": "83d6E95TiMGkvvJz5Djmv_RLCnv2Qr9Z8sYsZa60SnaQRBMEglN5p9gMAYwDipoQMHqhXuuKFuhnL8wtUpc8CA"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "NOT_YET_VALID"
+      },
+      {
+        "name": "levels/level-2-subject-mismatch",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:payments-bot:v1",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "signature": "u0CAovPeVz8Jh-f7R1mE-_NwvnN6gQj_RedRpZ-1VM1NNMcQ1_V_-blEWMIhNgO6KzM9YmjYPTBDBclVKuqTBw"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "SUBJECT_MISMATCH"
+      },
+      {
+        "name": "levels/level-2-issuer-not-object",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": "A2A Trust Registry",
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "signature": "dAmF_ksAgJG3CYFkqiCMzgmKEfGMMjbzQ8MG8XPqGzE1H4vLJx8P_jyrMRPg-JhVbYxlr-xu253VA3_daPCDDQ"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "SHAPE_INVALID"
+      },
+      {
+        "name": "levels/level-2-verified-at-not-string",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": [
+            "2026-02-17T00:00:00Z"
+          ],
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "signature": "dAmF_ksAgJG3CYFkqiCMzgmKEfGMMjbzQ8MG8XPqGzE1H4vLJx8P_jyrMRPg-JhVbYxlr-xu253VA3_daPCDDQ"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "SHAPE_INVALID"
+      },
+      {
+        "name": "levels/level-2-attestation-lone-surrogate-key",
+        "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+        "agentKid": "agent-a1b2c3d4",
+        "attestation": {
+          "type": "organization",
+          "issuer": {
+            "name": "A2A Trust Registry",
+            "kid": "registry-x1y2z3",
+            "url": "https://trust.a2a-registry.org"
+          },
+          "subject": {
+            "organization": "Example Corp",
+            "agentId": "urn:a2a:agent:example.com:financial-advisor:v2",
+            "kid": "agent-a1b2c3d4"
+          },
+          "verifiedAt": "2026-02-17T00:00:00Z",
+          "expiresAt": "2027-02-17T00:00:00Z",
+          "annotations": {
+            "\ud83d": "High Surrogate Of Grinning Face, Alone"
+          },
+          "signature": "Q25vu83BX9fOP1aM8gVG6fDUgTkqhEgyQgSoapGQvzrPcbfh7vQ-L8y4oXYixoLH0W7XADn4Q1aQw88cxbH4Bg"
+        },
+        "validationTime": "2026-07-03T00:00:00Z",
+        "expected": "REJECT",
+        "rejectCategory": "SHAPE_INVALID"
+      }
+    ]
+  },
+  "delegationChain": {
+    "name": "aim-did-rfc9421/delegation-chain-3link",
+    "maxDepth": 4,
+    "requestKeyid": "https://envoys.me/agents/test@rfc8032-vec1.example",
+    "publicKeysRawHex": {
+      "https://envoys.me/agents/test@rfc8032-vec1.example": "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+      "did:web:counterparty.example:agents:delegate-level-1": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c",
+      "did:web:counterparty.example:agents:delegate-level-2": "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+    },
+    "links": [
+      {
+        "index": 0,
+        "type": "root",
+        "issuerKeyid": "https://envoys.me/agents/test@rfc8032-vec1.example",
+        "subjectKeyid": "did:web:counterparty.example:agents:delegate-level-1",
+        "scope": [
+          "POST /api/echo",
+          "POST /api/health",
+          "GET /api/health"
+        ],
+        "issuedAt": "2026-05-01T00:00:00Z",
+        "expiresAt": "2026-12-31T00:00:00Z",
+        "signature": "7bI+nyEZf4H3jPf0rmeV0yNWh2vwmdKwYibhJVBPv26/rhrCsrbYAzzn3KrF0Z5Re5mzXsm7WEHrjGCBiUMkBw==",
+        "linkPayloadJcsNote": "JCS canonical form of {issuerKeyid, subjectKeyid, scope, issuedAt, expiresAt, type:'root'} signed by the issuer."
+      },
+      {
+        "index": 1,
+        "type": "derived",
+        "issuerKeyid": "did:web:counterparty.example:agents:delegate-level-1",
+        "subjectKeyid": "did:web:counterparty.example:agents:delegate-level-2",
+        "scope": [
+          "POST /api/echo",
+          "POST /api/health"
+        ],
+        "issuedAt": "2026-05-05T00:00:00Z",
+        "expiresAt": "2026-09-30T00:00:00Z",
+        "previousSignatureRef": "links[0].signature",
+        "signature": "dStPkg7SL41INn6iYPpMt5zJXNJf73ZfRQ81YxOIkpuQ+fqdhXcsJsOR4lX/QhkCWfVP5IlWpaOxoiZYvPBLAg==",
+        "linkPayloadJcsNote": "JCS canonical form of {issuerKeyid, subjectKeyid, scope, issuedAt, expiresAt, previousSignature, type:'derived'} signed by the issuer."
+      },
+      {
+        "index": 2,
+        "type": "derived",
+        "issuerKeyid": "did:web:counterparty.example:agents:delegate-level-2",
+        "subjectKeyid": "https://envoys.me/agents/test@rfc8032-vec1.example",
+        "scope": [
+          "POST /api/echo"
+        ],
+        "issuedAt": "2026-05-10T00:00:00Z",
+        "expiresAt": "2026-06-30T00:00:00Z",
+        "previousSignatureRef": "links[1].signature",
+        "signature": "MGEufaVDnxAabT6K2QqkhxbCZ606L3eHBn8JFhq33S4Us4s6+hwKn+2iN3kESWyGSHWl+gqWBF7SSEzriwN4Bw==",
+        "linkPayloadJcsNote": "JCS canonical form of {issuerKeyid, subjectKeyid, scope, issuedAt, expiresAt, previousSignature, type:'derived'} signed by the issuer."
+      }
+    ]
+  }
+}

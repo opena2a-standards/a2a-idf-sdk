@@ -17,8 +17,9 @@
 //             control — captured here as the `domain-control` claim type.
 
 import {
+  attestationIssuerId,
   verifyAttestations,
-  type Attestation,
+  type AnyAttestation,
   type VerifyAttestationOptions,
 } from "./attestations.js";
 
@@ -33,7 +34,7 @@ export interface LevelProvenance {
     ttlSeconds: number;
   };
   /** Subset of attestations that verified, by `claim.type` for quick lookup. */
-  attestations: Attestation[];
+  attestations: AnyAttestation[];
 }
 
 export interface LevelResult {
@@ -140,7 +141,10 @@ export async function level1(inputs: Level1Inputs): Promise<LevelResult> {
 export interface Level2Inputs extends Level1Inputs {
   attestationArray: unknown;
   attestationOpts: VerifyAttestationOptions;
-  /** Issuer keyids the verifier trusts to bind agent→organization. */
+  /**
+   * Issuers the verifier trusts to bind agent→organization: the `issuer`
+   * keyid of an `Attestation`, `issuer.kid` of a `RegistryAttestation`.
+   */
   trustedIssuers: Set<string>;
 }
 
@@ -152,7 +156,9 @@ export async function level2(inputs: Level2Inputs): Promise<LevelResult> {
     inputs.attestationArray,
     inputs.attestationOpts,
   );
-  const trusted = passing.filter((a) => inputs.trustedIssuers.has(a.issuer));
+  const trusted = passing.filter((a) =>
+    inputs.trustedIssuers.has(attestationIssuerId(a)),
+  );
   if (trusted.length === 0) {
     return {
       ...l1,

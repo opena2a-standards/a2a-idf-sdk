@@ -17,9 +17,27 @@
 //   4. `expiresAt` is monotonically non-increasing.
 //   5. Depth ≤ `maxDepth` (default 4).
 //   6. None of the links have expired at `nowSeconds`.
+//
+// Two link families are read, and a chain holds links of one family only:
+//
+//   - `RootDelegationLink` / `DerivedDelegationLink`: `rootKeyid` and
+//     `delegateKeyid`, Unix-second times, and `previousSignature` carried in
+//     the derived link itself.
+//
+//   - `ApsDelegationLink`, the link of the conformance suite's
+//     `aps-delegation-chain-v1` envelope (opena2a-org/a2a-idf-conformance,
+//     fixtures/composition/SCHEMA.md): `issuerKeyid` and `subjectKeyid` on
+//     every link and `YYYY-MM-DDTHH:MM:SSZ` times. `previousSignature` is
+//     not a member of the link: it is the `signature` of the link before it
+//     and enters the signed payload of a derived link from there. Pass the
+//     envelope's `links` array.
+//
+// The family is decided by the first link: one that names an `issuerKeyid`
+// or a `subjectKeyid` and no `rootKeyid` starts an `ApsDelegationLink` chain.
 
 import * as ed25519 from "@noble/ed25519";
-import { canonicalize } from "./canonical-json.js";
+import { canonicalize, hasLoneSurrogate } from "./canonical-json.js";
+import { isTimestamp, timestampOf } from "./timestamps.js";
 
 export interface RootDelegationLink {
   /** First-entry marker. */
@@ -54,6 +72,31 @@ export interface DerivedDelegationLink {
 
 export type DelegationLink = RootDelegationLink | DerivedDelegationLink;
 
+/** A link of an `aps-delegation-chain-v1` envelope. */
+export interface ApsDelegationLink {
+  /** `root` for the first link of a chain, `derived` for every other. */
+  type: "root" | "derived";
+  /** keyid of the signer: for a derived link, the subject of the link before it. */
+  issuerKeyid: string;
+  /** keyid this link delegates to. */
+  subjectKeyid: string;
+  /** Scope tokens this link permits. Signed in the order given. */
+  scope: string[];
+  /** `YYYY-MM-DDTHH:MM:SSZ`. */
+  issuedAt: string;
+  /** `YYYY-MM-DDTHH:MM:SSZ`. */
+  expiresAt: string;
+  /** Ed25519 signature by `issuerKeyid`, base64 (standard, with padding). */
+  signature: string;
+  /** Position in the chain. Not signed; when present it must be the position. */
+  index?: number;
+  /**
+   * `links[<index - 1>].signature` on a derived link. Not signed; when
+   * present it must name the link before this one.
+   */
+  previousSignatureRef?: string;
+}
+
 export interface VerifyDelegationOptions {
   /** Resolves a keyid into the raw 32-byte Ed25519 public key. */
   resolveKey: (keyid: string) => Promise<Uint8Array>;
@@ -64,7 +107,11 @@ export interface VerifyDelegationOptions {
 }
 
 export type DelegationVerifyResult =
-  | { ok: true; chain: DelegationLink[]; effectiveScope: string[] }
+  | {
+      ok: true;
+      chain: DelegationLink[] | ApsDelegationLink[];
+      effectiveScope: string[];
+    }
   | { ok: false; reason: DelegationFailureReason; failedAt: number };
 
 export type DelegationFailureReason =
@@ -73,6 +120,7 @@ export type DelegationFailureReason =
   | "first-link-not-root"
   | "subsequent-link-not-derived"
   | "previous-signature-mismatch"
+  | "issuer-not-previous-subject"
   | "scope-widened"
   | "expiry-widened"
   | "expired"
@@ -98,6 +146,8 @@ export async function verifyDelegationChain(
     return { ok: false, reason: "depth-exceeded", failedAt: maxDepth };
   }
   const now = opts.nowSeconds ?? Math.floor(Date.now() / 1000);
+
+  if (startsApsChain(raw[0])) return verifyApsChain(raw, opts, now);
 
   const chain: DelegationLink[] = [];
 
@@ -168,6 +218,124 @@ export async function verifyDelegationChain(
     chain,
     effectiveScope: Array.from(prevScope),
   };
+}
+
+// -----------------------------------------------------------------------------
+// `aps-delegation-chain-v1` links.
+// -----------------------------------------------------------------------------
+
+// Per link the checks run in the conformance suite's order (issuer, signature,
+// scope, expiry), so a link with more than one defect fails for the same
+// reason here as it does there. The suite pins no clock; the time window is
+// this SDK's rule 6 and runs last.
+async function verifyApsChain(
+  raw: unknown[],
+  opts: VerifyDelegationOptions,
+  nowSeconds: number,
+): Promise<DelegationVerifyResult> {
+  const chain: ApsDelegationLink[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const link = parseApsLink(raw[i], i);
+    if (typeof link === "string") {
+      return { ok: false, reason: link, failedAt: i };
+    }
+    chain.push(link);
+  }
+
+  const now = timestampOf(nowSeconds);
+  for (let i = 0; i < chain.length; i++) {
+    const link = chain[i]!;
+    const previous = i === 0 ? undefined : chain[i - 1]!;
+    const fail = (reason: DelegationFailureReason): DelegationVerifyResult => ({
+      ok: false,
+      reason,
+      failedAt: i,
+    });
+
+    if (previous !== undefined && link.issuerKeyid !== previous.subjectKeyid) {
+      return fail("issuer-not-previous-subject");
+    }
+
+    let signerKey: Uint8Array;
+    try {
+      signerKey = await opts.resolveKey(link.issuerKeyid);
+    } catch {
+      return fail("key-unresolvable");
+    }
+    const message = canonicalizeApsLink(link, previous?.signature);
+    if (!verifyStrictSignature(message, link.signature, signerKey)) {
+      return fail("signature-invalid");
+    }
+
+    if (previous !== undefined) {
+      const granted = new Set(previous.scope);
+      if (link.scope.some((tok) => !granted.has(tok))) {
+        return fail("scope-widened");
+      }
+      if (link.expiresAt > previous.expiresAt) return fail("expiry-widened");
+    }
+    if (link.expiresAt <= link.issuedAt) return fail("issued-after-expiry");
+    if (link.expiresAt <= now) return fail("expired");
+  }
+
+  return {
+    ok: true,
+    chain,
+    effectiveScope: Array.from(new Set(chain[chain.length - 1]!.scope)),
+  };
+}
+
+function startsApsChain(first: unknown): boolean {
+  if (typeof first !== "object" || first === null) return false;
+  const r = first as Record<string, unknown>;
+  return (
+    r["rootKeyid"] === undefined &&
+    (r["issuerKeyid"] !== undefined || r["subjectKeyid"] !== undefined)
+  );
+}
+
+// The link at position `i`, or the reason it cannot be read.
+function parseApsLink(
+  raw: unknown,
+  i: number,
+): ApsDelegationLink | DelegationFailureReason {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return "malformed";
+  }
+  const r = raw as Record<string, unknown>;
+  if (i === 0 && r["type"] !== "root") return "first-link-not-root";
+  if (i > 0 && r["type"] !== "derived") return "subsequent-link-not-derived";
+  const index = r["index"];
+  const ref = r["previousSignatureRef"];
+  if (
+    !isNonEmptyString(r["issuerKeyid"]) ||
+    !isNonEmptyString(r["subjectKeyid"]) ||
+    !isStringArray(r["scope"]) ||
+    !isTimestamp(r["issuedAt"]) ||
+    !isTimestamp(r["expiresAt"]) ||
+    typeof r["signature"] !== "string" ||
+    (index !== undefined && index !== i) ||
+    (i > 0 && ref !== undefined && ref !== `links[${i - 1}].signature`) ||
+    // A link is signed over its JCS form, which a lone surrogate cannot enter.
+    hasLoneSurrogate(raw)
+  ) {
+    return "malformed";
+  }
+  return {
+    type: i === 0 ? "root" : "derived",
+    issuerKeyid: r["issuerKeyid"],
+    subjectKeyid: r["subjectKeyid"],
+    scope: r["scope"],
+    issuedAt: r["issuedAt"],
+    expiresAt: r["expiresAt"],
+    signature: r["signature"],
+    ...(typeof index === "number" && { index }),
+    ...(typeof ref === "string" && { previousSignatureRef: ref }),
+  };
+}
+
+function isNonEmptyString(v: unknown): v is string {
+  return typeof v === "string" && v.length > 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -254,6 +422,27 @@ export function canonicalizeDerived(link: DerivedDelegationLink): string {
   });
 }
 
+/**
+ * Signing input of an `ApsDelegationLink`: the JCS form of
+ * `{type, issuerKeyid, subjectKeyid, scope, issuedAt, expiresAt}` and, for a
+ * derived link, `previousSignature`, the `signature` of the link before it.
+ * `scope` is signed in the order the link gives it.
+ */
+export function canonicalizeApsLink(
+  link: ApsDelegationLink,
+  previousSignature?: string,
+): string {
+  return canonicalize({
+    type: link.type,
+    issuerKeyid: link.issuerKeyid,
+    subjectKeyid: link.subjectKeyid,
+    scope: link.scope,
+    issuedAt: link.issuedAt,
+    expiresAt: link.expiresAt,
+    ...(previousSignature !== undefined && { previousSignature }),
+  });
+}
+
 // -----------------------------------------------------------------------------
 // Helpers.
 // -----------------------------------------------------------------------------
@@ -277,4 +466,25 @@ function verifySignature(
 ): boolean {
   const sig = new Uint8Array(Buffer.from(base64Sig, "base64"));
   return ed25519.verify(sig, new TextEncoder().encode(message), publicKey);
+}
+
+// As verifySignature, and false (never a throw) for text that is not exactly
+// the base64 encoding of 64 bytes. A derived link signs the signature text of
+// the link before it, so one signature must have one spelling.
+function verifyStrictSignature(
+  message: string,
+  base64Sig: string,
+  publicKey: Uint8Array,
+): boolean {
+  const sig = Buffer.from(base64Sig, "base64");
+  if (sig.length !== 64 || sig.toString("base64") !== base64Sig) return false;
+  try {
+    return ed25519.verify(
+      new Uint8Array(sig),
+      new TextEncoder().encode(message),
+      publicKey,
+    );
+  } catch {
+    return false;
+  }
 }

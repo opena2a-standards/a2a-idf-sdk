@@ -136,6 +136,17 @@ if (r.ok) {
 
 Chain rules enforced: first link is a root (signed by the originating delegator); each subsequent link carries the previous link's `previousSignature`; scope narrows monotonically; expiry never widens; depth ≤ `maxDepth`; signing keys resolve through the same `resolveKey` callback.
 
+### Conformance-suite structures
+
+`verifyAttestation()` and `verifyDelegationChain()` also read the signed structures of the [conformance suite](https://github.com/opena2a-org/a2a-idf-conformance), as they are signed there:
+
+- **Level 2 organization attestation** (`RegistryAttestation`): `type: "organization"`, an `issuer` object `{ name, kid, url }`, a `subject` object `{ organization, agentId, kid }`, `verifiedAt` and `expiresAt` as `YYYY-MM-DDTHH:MM:SSZ`, and a base64url `signature` over the JCS form of the whole attestation minus `signature`. `resolveIssuerKey` and `trustedIssuers` see the issuer as `issuer.kid`. Pass `expectedSubject: { agentId, kid }` in the attestation options to bind the attestation to the agent the AgentCard declares; without it the subject is not checked.
+- **`aps-delegation-chain-v1` link** (`ApsDelegationLink`): `issuerKeyid`, `subjectKeyid`, `scope`, and `issuedAt` / `expiresAt` as `YYYY-MM-DDTHH:MM:SSZ`. Pass the envelope's `links` array. A derived link must be issued by the subject of the link before it (`issuer-not-previous-subject` otherwise), and its signed payload takes `previousSignature` from that link's `signature`.
+
+Each function decides the structure from the input: an attestation by whether `issuer` is a string, a chain by its first link. The suite's three positive Level 2 samples, seven of its negative ones and its 3-link chain are vendored unchanged in [`vectors/conformance-profile.json`](vectors/conformance-profile.json) and verified in [`test/conformance-profile.test.ts`](test/conformance-profile.test.ts).
+
+The suite checks more than these two functions do. Left to the caller: the AgentCard declaration checks of its Level 0 and Level 1 lists, and, for a chain, that the last link's `subjectKeyid` is the keyid that signed the request and that its scope grants the request.
+
 ### Dual-shape keyid resolution
 
 `resolveKeyid()` dispatches on `Content-Type`:
