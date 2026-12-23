@@ -30,53 +30,72 @@ Runtime dependencies are exactly two: [`@noble/ed25519`](https://github.com/paul
 
 ## Quick start
 
-```ts
-import {
-  sign,
-  verify,
-  resolveKeyid,
-  ReplayCache,
-} from "@opena2a/a2a-idf";
+Save this as `quickstart.mjs` in a directory where the package is installed, then run `node quickstart.mjs`. It is complete as written: it generates a throwaway key pair and serves the public key from memory, so it makes no network request.
+
+```js
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { sign, verify, resolveKeyid, ReplayCache } from "@opena2a/a2a-idf";
+
+// A throwaway Ed25519 key pair. A real signer loads its key from a keychain.
+const keys = generateKeyPairSync("ed25519");
+const privateKey = Buffer.from(
+  keys.privateKey.export({ format: "jwk" }).d,
+  "base64url",
+); // 32-byte Ed25519 seed
+const keyid = "https://acme.example/keys/agent-1";
 
 // 1. Sign an outbound request.
+const body = new TextEncoder().encode(JSON.stringify({ task: "summarize" }));
 const signed = sign({
   method: "POST",
   path: "/api/task",
-  body: new TextEncoder().encode(JSON.stringify({ task: "summarize" })),
+  body,
   params: {
-    keyid: "https://acme.example/keys/agent-1",
+    keyid,
     created: Math.floor(Date.now() / 1000),
-    nonce: crypto.randomUUID().replace(/-/g, ""),
+    nonce: randomUUID().replaceAll("-", ""),
   },
-  privateKey, // 32-byte Ed25519 seed
+  privateKey,
 });
 
-// 2. Verify an inbound request.
-const { publicKey } = await resolveKeyid(
-  "https://acme.example/keys/agent-1",
-);
+// 2. Verify it as the receiver would.
+// This stand-in for `fetch` answers with the key document that `keyid` would
+// serve. Omit the `fetch` option to resolve a real keyid over the network.
+const localFetch = async () =>
+  Response.json({
+    address: "agent-1",
+    public_key: keys.publicKey.export({ type: "spki", format: "pem" }),
+  });
+const { publicKey } = await resolveKeyid(keyid, { fetch: localFetch });
+
 const replay = new ReplayCache();
-const result = verify({
+const request = {
   method: "POST",
   path: "/api/task",
-  body: requestBody,
+  body,
   headers: {
-    "content-digest": headers["content-digest"],
-    "signature-input": headers["signature-input"],
-    signature: headers["signature"],
+    "content-digest": signed["Content-Digest"],
+    "signature-input": signed["Signature-Input"],
+    signature: signed.Signature,
   },
   publicKey,
   checkNonce: replay.check.bind(replay),
-});
-if (!result.ok) {
-  // result.reason is one of:
-  //   missing-headers, malformed-signature-input, malformed-signature,
-  //   unsupported-component, content-digest-mismatch, content-digest-missing,
-  //   content-digest-unsupported-algorithm,
-  //   timestamp-too-old, timestamp-future-skew,
-  //   replay-detected, signature-invalid
+};
+
+for (const delivery of ["first", "second"]) {
+  const result = verify(request);
+  console.log(`${delivery} delivery: ${result.ok ? "verified" : result.reason}`);
 }
 ```
+
+It prints:
+
+```text
+first delivery: verified
+second delivery: replay-detected
+```
+
+When `result.ok` is `false`, `result.reason` is one of `missing-headers`, `malformed-signature-input`, `malformed-signature`, `unsupported-component`, `content-digest-mismatch`, `content-digest-missing`, `content-digest-unsupported-algorithm`, `timestamp-too-old`, `timestamp-future-skew`, `replay-detected` or `signature-invalid`.
 
 ## Cross-implementation byte-match
 
@@ -187,7 +206,7 @@ These are scoped for `v0.2` and onward.
 
 ## Status
 
-`v0.1` — MVP. Not yet published to npm. All acceptance criteria from the [A2A-IDF SDK pickup doc](https://github.com/opena2a-org/a2a-idf-conformance) are met locally; npm publication follows the canonical-suite composition fixture (`fixtures/composition/aim-did-rfc9421/signature-alone.json`) landing in `opena2a-org/a2a-idf-conformance` and an `opena2a.org/identity` page going live.
+`v0.1` — MVP. Published to npm as [`@opena2a/a2a-idf`](https://www.npmjs.com/package/@opena2a/a2a-idf); the first release with the API described here is `0.1.0`.
 
 ## Documentation
 
