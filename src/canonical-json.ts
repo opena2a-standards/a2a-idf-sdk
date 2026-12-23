@@ -57,3 +57,28 @@ function serializeString(s: string): string {
   // string escapes. `JSON.stringify(s)` produces exactly that output.
   return JSON.stringify(s);
 }
+
+// With the `u` flag a surrogate pair is one code point, so this class matches
+// lone surrogates only.
+const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
+
+/**
+ * True when a string or property name anywhere in `root` holds a lone
+ * surrogate. A lone surrogate has no UTF-8 encoding, so RFC 8785 §3.2.2.2
+ * gives a value that holds one no canonical form. Walks with its own stack,
+ * so deep nesting cannot overflow the call stack.
+ */
+export function hasLoneSurrogate(root: unknown): boolean {
+  const todo: unknown[] = [root];
+  while (todo.length > 0) {
+    const value = todo.pop();
+    if (typeof value === "string") {
+      if (LONE_SURROGATE.test(value)) return true;
+    } else if (Array.isArray(value)) {
+      for (const v of value) todo.push(v);
+    } else if (typeof value === "object" && value !== null) {
+      for (const [k, v] of Object.entries(value)) todo.push(k, v);
+    }
+  }
+  return false;
+}

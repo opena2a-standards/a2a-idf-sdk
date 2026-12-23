@@ -42,7 +42,11 @@ export {
   verifyAttestation,
   verifyAttestations,
   canonicalizeForSigning as canonicalizeAttestationForSigning,
+  canonicalizeRegistryAttestation,
+  attestationIssuerId,
   type Attestation,
+  type RegistryAttestation,
+  type AnyAttestation,
   type VerifyAttestationOptions,
   type AttestationVerifyResult,
   type AttestationFailureReason,
@@ -52,7 +56,9 @@ export {
   verifyDelegationChain,
   canonicalizeRoot,
   canonicalizeDerived,
+  canonicalizeApsLink,
   type DelegationLink,
+  type ApsDelegationLink,
   type RootDelegationLink,
   type DerivedDelegationLink,
   type VerifyDelegationOptions,
@@ -60,4 +66,4 @@ export {
   type DelegationFailureReason,
 } from "./delegation.js";
 
-export { canonicalize } from "./canonical-json.js";
+export { canonicalize, hasLoneSurrogate } from "./canonical-json.js";

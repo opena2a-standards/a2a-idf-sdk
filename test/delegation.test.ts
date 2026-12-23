@@ -126,6 +126,36 @@ describe("delegation.verifyDelegationChain — happy path", () => {
   });
 });
 
+describe("delegation.verifyDelegationChain — expectedSubjectKeyid", () => {
+  const root = makeRoot(["task:read"], now + 3600);
+  const mid = makeDerived(root.signature, ["task:read"], now + 1800, LEAF_KEYID);
+  const opts = { resolveKey, nowSeconds: now, maxDepth: 4 };
+
+  it("accepts a chain whose last link delegates to the expected keyid", async () => {
+    const r = await verifyDelegationChain([root, mid], {
+      ...opts,
+      expectedSubjectKeyid: LEAF_KEYID,
+    });
+    expect(r.ok).toBe(true);
+  });
+
+  it("rejects a chain whose last link delegates to another keyid", async () => {
+    const r = await verifyDelegationChain([root, mid], {
+      ...opts,
+      expectedSubjectKeyid: MID_KEYID,
+    });
+    expect(r).toMatchObject({ ok: false, reason: "subject-mismatch", failedAt: 1 });
+  });
+
+  it("does not take an empty expected keyid as no expectation", async () => {
+    const r = await verifyDelegationChain([root, mid], {
+      ...opts,
+      expectedSubjectKeyid: "",
+    });
+    expect(r).toMatchObject({ ok: false, reason: "subject-mismatch", failedAt: 1 });
+  });
+});
+
 describe("delegation.verifyDelegationChain — rejections", () => {
   it("rejects empty chains", async () => {
     const r = await verifyDelegationChain([], { resolveKey, nowSeconds: now });
